@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>備品の予約</title>
+<style>
+  body { font-family: sans-serif; max-width: 720px; margin: 24px auto; padding: 0 16px; color: #222; }
+  h1 { font-size: 22px; }
+  table { border-collapse: collapse; width: 100%; margin-bottom: 24px; }
+  th, td { border: 1px solid #ccc; padding: 6px 10px; text-align: left; }
+  .free { color: #1a7f37; }
+  .busy { color: #c62828; }
+  form { display: grid; gap: 8px; max-width: 360px; }
+  #message { margin-top: 12px; font-weight: bold; }
+  .error { color: #c62828; }
+  .ok { color: #1a7f37; }
+</style>
+</head>
+<body>
+<h1>備品の予約</h1>
+
+<h2>備品の一覧</h2>
+<table>
+  <thead><tr><th>備品</th><th>今日の状態</th><th>予約</th></tr></thead>
+  <tbody id="items"></tbody>
+</table>
+
+<h2>予約する</h2>
+<form id="form">
+  <label>備品 <select id="item"></select></label>
+  <label>名前 <input id="name" required></label>
+  <label>借りる日 <input id="start" type="date" required></label>
+  <label>返す日 <input id="end" type="date" required></label>
+  <button type="submit">予約する</button>
+</form>
+<p id="message"></p>
+
+<script>
+const ITEMS = [
+  ...Array.from({ length: 10 }, (_, i) => `ノート PC ${i + 1}`),
+  ...Array.from({ length: 3 }, (_, i) => `プロジェクタ ${i + 1}`),
+  ...Array.from({ length: 2 }, (_, i) => `カメラ ${i + 1}`),
+  ...Array.from({ length: 4 }, (_, i) => `会議用マイク ${i + 1}`),
+];
+
+const KEY = "reservations";
+
+function load() {
+  return JSON.parse(localStorage.getItem(KEY) || "[]").map((r) => ({
+    item: r.item,
+    name: r.name,
+    start: new Date(r.start),
+    end: new Date(r.end),
+  }));
+}
+
+let reservations = load();
+
+function save() {
+  localStorage.setItem(KEY, JSON.stringify(reservations));
+}
+
+function today() {
+  const d = new Date();
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+}
+
+function toDate(value) {
+  const [y, m, d] = value.split("-").map(Number);
+  return new Date(y, m - 1, d);
+}
+
+function isBusy(item, day) {
+  return reservations.some((r) => r.item === item && new Date(r.start) <= day && day <= new Date(r.end));
+}
+
+function overlaps(item, start, end) {
+  return reservations.some((r) => r.item === item && start <= r.end && r.start <= end);
+}
+
+function render() {
+  const now = today();
+  document.getElementById("items").innerHTML = ITEMS.map((item) => {
+    const busy = isBusy(item, now);
+    const list = reservations
+      .filter((r) => r.item === item)
+      .map((r) => `${r.name}（${new Date(r.start).toLocaleDateString()}〜${new Date(r.end).toLocaleDateString()}）`)
+      .join("<br>");
+    return `<tr><td>${item}</td><td class="${busy ? "busy" : "free"}">${busy ? "貸し出し中" : "空いている"}</td><td>${list}</td></tr>`;
+  }).join("");
+}
+
+function show(text, ok) {
+  const el = document.getElementById("message");
+  el.textContent = text;
+  el.className = ok ? "ok" : "error";
+}
+
+document.getElementById("item").innerHTML = ITEMS.map((item) => `<option>${item}</option>`).join("");
+
+document.getElementById("form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const item = document.getElementById("item").value;
+  const name = document.getElementById("name").value.trim();
+  const start = toDate(document.getElementById("start").value);
+  const end = toDate(document.getElementById("end").value);
+
+  if (end < start) {
+    show("返す日は、借りる日より後にしてください。", false);
+    return;
+  }
+  if (overlaps(item, start, end)) {
+    show("この期間は、すでに予約があります。予約できません。", false);
+    return;
+  }
+  reservations.push({ item, name, start, end });
+  save();
+  render();
+  show(`${item} を予約しました。`, true);
+});
+
+render();
+</script>
+</body>
+</html>
